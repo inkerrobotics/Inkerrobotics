@@ -78,40 +78,40 @@ export default function InteractiveHand() {
         <div className="hotspot" style={{ top: '15%', right: '20%' }}>
           <div className="hotspot-dot"></div>
           <div className="hotspot-tooltip">
-            <h4>Tactile Sensors</h4>
-            <p>Micro-haptic feedback loops for absolute precision grip.</p>
+            <h4>Human-Machine Interaction</h4>
+            <p>Natural voice, computer vision and touch interfaces powering Inker Alton and Federal Bank kiosks.</p>
           </div>
         </div>
         
         <div className="hotspot" style={{ top: '40%', right: '20%' }}>
           <div className="hotspot-dot"></div>
           <div className="hotspot-tooltip">
-            <h4>Neural Receiver</h4>
-            <p>Zero-latency cognitive control interface directly linked to the user.</p>
+            <h4>Precision Articulation</h4>
+            <p>Synchronised multi-axis servo control for expressive humanoids and Tholpava Kooth shadow puppetry.</p>
           </div>
         </div>
 
         <div className="hotspot" style={{ top: '60%', right: '25%' }}>
           <div className="hotspot-dot"></div>
           <div className="hotspot-tooltip">
-            <h4>Kevlar Tendons</h4>
-            <p>Ultra-lightweight synthetic tendons for rapid reflex movements.</p>
+            <h4>Phygital AI Engagement</h4>
+            <p>Smart sensors and WhatsApp-first workflows turning physical interactions into verified customer data.</p>
           </div>
         </div>
 
         <div className="hotspot" style={{ top: '75%', right: '35%' }}>
           <div className="hotspot-dot"></div>
           <div className="hotspot-tooltip">
-            <h4>Micro-Motor</h4>
-            <p>High precision articulation for delicate adjustments.</p>
+            <h4>Embedded Control Stack</h4>
+            <p>Custom PCBs, embedded firmware and motor drivers designed, fabricated and programmed in-house.</p>
           </div>
         </div>
 
         <div className="hotspot" style={{ top: '70%', left: '40%' }}>
           <div className="hotspot-dot"></div>
           <div className="hotspot-tooltip">
-            <h4>Titanium Actuator</h4>
-            <p>High-torque mechanical joint designed for extreme durability and stress resistance.</p>
+            <h4>In-House Mechatronics</h4>
+            <p>End-to-end CAD, 3D fabrication and field-ready mechanical builds for RaaS, RoboParks and campus labs.</p>
           </div>
         </div>
       </div>
