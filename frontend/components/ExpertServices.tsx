@@ -346,7 +346,7 @@ export default function ExpertServices() {
   }, [canPin]);
 
   useEffect(() => {
-    const mq = window.matchMedia('(min-width: 1025px)');
+    const mq = window.matchMedia('(min-width: 1025px) and (min-height: 640px)');
     const apply = () => setIsDesktop(mq.matches);
     apply();
     mq.addEventListener('change', apply);
@@ -564,27 +564,23 @@ export default function ExpertServices() {
   );
 
   /* ================================================================ *
-   * The scroll choreography
+   * 1. One-time header reveal + ambient glow drift
+   *    Kept separate from the pin/filter effect so switching categories
+   *    or view modes never reverts or re-hides the section header.
    * ================================================================ */
   useGSAP(
     () => {
       const section = sectionRef.current;
-      const track = trackRef.current;
-      if (!section || !track) return;
-
-      const fill = progressRef.current;
-      setProgress.current = fill
-        ? (gsap.quickSetter(fill, 'scaleX') as (v: number) => void)
-        : null;
+      if (!section) return;
 
       if (prefersReducedMotion()) {
-        section.classList.remove('is-pin-active');
-        gsap.set('.expert-card-shell', { clearProps: 'all', opacity: 1 });
-        setProgress.current?.(1);
+        gsap.set([eyebrowRef.current, titleARef.current, titleBRef.current, subRef.current, panelRef.current], {
+          clearProps: 'all',
+          opacity: 1,
+        });
         return;
       }
 
-      /* ---- 1. Header: masked character rise, word-by-word subtitle -- */
       const charsA = titleARef.current ? splitChars(titleARef.current) : [];
       const subWords = subRef.current ? splitWords(subRef.current) : [];
 
@@ -593,8 +589,8 @@ export default function ExpertServices() {
       const intro = gsap.timeline({
         scrollTrigger: {
           trigger: section,
-          start: 'top 78%',
-          toggleActions: 'play none none reverse',
+          start: 'top 88%',
+          once: true,
         },
       });
 
@@ -633,7 +629,7 @@ export default function ExpertServices() {
           '-=0.5'
         );
 
-      /* ---- 2. Ambient glows drift the whole way through ------------- */
+      /* Ambient glows drift the whole way through */
       gsap.fromTo(
         glow1Ref.current,
         { yPercent: -18, xPercent: -6 },
@@ -655,45 +651,55 @@ export default function ExpertServices() {
         }
       );
 
-      /* Last line of defence for the heading.
-         gsap.from() renders its start state immediately, so the title sits
-         translated and transparent until its ScrollTrigger fires. If that
-         never happens — a bad measurement after the pin, an image resizing
-         late, a throw upstream — it would stay hidden for the rest of the
-         session. lib/motion.ts carries the same guard for its declarative
-         reveals; this section builds its timeline by hand and needs its own.
-
-         The check is deliberately narrow: only force the timeline when the
-         section is ACTUALLY on screen and the reveal still has not started.
-         Testing `!scrollTrigger.isActive` alone would be true for a section
-         the reader simply has not reached yet, and would skip the animation
-         entirely. */
+      /* Safety net: if the section is already visible on screen and the
+         intro has not triggered yet, reveal immediately. */
       const safety = window.setTimeout(() => {
         if (intro.progress() > 0) return;
         const box = section.getBoundingClientRect();
-        const inView = box.top < window.innerHeight * 0.9 && box.bottom > 0;
+        const inView = box.top < window.innerHeight * 0.95 && box.bottom > 0;
         if (inView) intro.progress(1);
-      }, 2600);
+      }, 1400);
+
+      return () => window.clearTimeout(safety);
+    },
+    { scope: sectionRef }
+  );
+
+  /* ================================================================ *
+   * 2. Track choreography — pinned sideways scroll vs. unpinned layout
+   * ================================================================ */
+  useGSAP(
+    () => {
+      const section = sectionRef.current;
+      const track = trackRef.current;
+      if (!section || !track) return;
+
+      const fill = progressRef.current;
+      setProgress.current = fill
+        ? (gsap.quickSetter(fill, 'scaleX') as (v: number) => void)
+        : null;
 
       const shells = gsap.utils.toArray<HTMLElement>('.expert-card-shell', track);
 
+      if (prefersReducedMotion()) {
+        section.classList.remove('is-pin-active');
+        gsap.set(shells, { clearProps: 'all', opacity: 1 });
+        setProgress.current?.(1);
+        return;
+      }
+
+      /* Always start from clean, visible cards so no stale opacity:0
+         from an earlier unpinned batch can survive a mode switch. */
+      gsap.set(shells, { clearProps: 'transform,opacity' });
+      gsap.set(track, { clearProps: 'transform' });
+
       /* ================================================================
-       * 3a. PINNED MODE — vertical scroll drives the track sideways
+       * 2a. PINNED MODE — vertical scroll drives the track sideways
        * ============================================================== */
       if (canPin) {
         section.classList.add('is-pin-active');
 
-        /* Measured lazily and re-measured on every refresh, because the
-           card count changes with the filter and the viewport changes
-           with the window. */
         const distance = () => {
-          /* Measured from the last card rather than scrollWidth: while
-             pinned the track is transform-driven with overflow visible,
-             and scrollWidth on a non-scrolling box is not dependable
-             across browsers. offsetLeft is relative to the track, which
-             is position:relative in this mode, and ScrollTrigger reverts
-             the transform before every refresh — so this reads clean
-             layout every time. */
           const last = track.lastElementChild as HTMLElement | null;
           if (!last) return 1;
           const padRight = parseFloat(getComputedStyle(track).paddingRight) || 0;
@@ -707,11 +713,11 @@ export default function ExpertServices() {
           scrollTrigger: {
             trigger: pinRef.current,
             start: 'top top',
-            end: () => '+=' + (distance() + window.innerHeight * 0.5),
+            end: () => '+=' + Math.max(Math.round(distance() * 0.85), window.innerHeight * 0.75),
             pin: pinRef.current,
             pinSpacing: true,
             anticipatePin: 1,
-            scrub: 0.9,
+            scrub: 0.75,
             invalidateOnRefresh: true,
             onToggle: (self) => setIsPinned(self.isActive),
             onUpdate: (self) => {
@@ -728,19 +734,15 @@ export default function ExpertServices() {
 
         horizontalRef.current = horizontal;
 
-        /* Clean sideways scroll: the cards stay flat and fully visible.
-           The only per-card motion is a gentle parallax of the video
-           INSIDE its frame, measured against the horizontal tween via
-           `containerAnimation` (the cards never move vertically, so a
-           page-based trigger would read the same position for all). */
+        /* Subtle in-frame media parallax while the track glides sideways. */
         shells.forEach((shell) => {
-          const media = shell.querySelector<HTMLElement>('.expert-card-media');
-          if (!media) return;
+          const media = shell.querySelectorAll<HTMLElement>('.expert-card-media, .expert-card-poster');
+          if (!media.length) return;
           gsap.fromTo(
             media,
-            { xPercent: -6 },
+            { xPercent: -5 },
             {
-              xPercent: 6,
+              xPercent: 5,
               ease: 'none',
               scrollTrigger: {
                 trigger: shell,
@@ -753,53 +755,39 @@ export default function ExpertServices() {
           );
         });
 
-        /* The heading loosens its grip as the cards take over, so the
-           eye is pulled down into the track instead of staying on the
-           title for the whole pin. */
-        gsap.to('.expert-services-header', {
-          y: -26,
-          opacity: 0.55,
-          scale: 0.97,
-          ease: 'none',
-          scrollTrigger: {
-            trigger: pinRef.current,
-            start: 'top top',
-            end: () => '+=' + window.innerHeight * 0.7,
-            scrub: 0.6,
-          },
-        });
-
         ScrollTrigger.refresh();
-        return () => window.clearTimeout(safety);
+        return;
       }
 
       /* ================================================================
-       * 3b. UNPINNED MODE — grid, tablet, phone
+       * 2b. UNPINNED MODE — grid, tablet, phone, short viewport
        * ============================================================== */
       section.classList.remove('is-pin-active');
       horizontalRef.current = null;
       setIsPinned(false);
 
-      gsap.set(shells, { clearProps: 'transform,opacity' });
-
-      /* Batched so a three-across grid row arrives as a row, not as
-         three separate events a few pixels apart. */
+      /* Use fromTo (not gsap.from) so cards always resolve to opacity: 1
+         even when triggered right after a filter or layout switch. */
       ScrollTrigger.batch(shells, {
-        start: 'top 88%',
+        start: 'top 92%',
+        once: true,
         onEnter: (batch) =>
-          gsap.from(batch, {
-            y: 40,
-            opacity: 0,
-            duration: 0.8,
-            ease: EASE.out,
-            stagger: 0.07,
-            overwrite: true,
-          }),
-        onEnterBack: (batch) =>
-          gsap.to(batch, { y: 0, opacity: 1, duration: 0.5, ease: EASE.out, overwrite: true }),
+          gsap.fromTo(
+            batch,
+            { y: 28, opacity: 0 },
+            {
+              y: 0,
+              opacity: 1,
+              duration: 0.65,
+              ease: EASE.out,
+              stagger: 0.05,
+              overwrite: true,
+              clearProps: 'transform,opacity',
+            }
+          ),
       });
 
-      return () => window.clearTimeout(safety);
+      ScrollTrigger.refresh();
     },
     {
       scope: sectionRef,
@@ -808,41 +796,18 @@ export default function ExpertServices() {
     }
   );
 
-  /* ---------------------------------------------------------------- *
-   * Category switching
-   *
-   * The previous version fired its tween in the same tick as the
-   * setState, so it animated the cards that were about to be replaced.
-   * The reveal now lives in a useGSAP keyed on the category, which runs
-   * after React has committed the new list.
-   * ---------------------------------------------------------------- */
-  useGSAP(
-    () => {
-      /* Pinned mode owns the shells through scrubbed containerAnimation
-         triggers. Running a second tween over the same targets here
-         would overwrite those the moment the filter changed, and the
-         depth effect would silently die. The pin's own refresh already
-         re-reveals the new set. */
-      if (prefersReducedMotion() || canPin) return;
-
-      gsap.fromTo(
-        '.expert-card-shell',
-        { opacity: 0, y: 24 },
-        {
-          opacity: 1,
-          y: 0,
-          duration: 0.5,
-          stagger: 0.035,
-          ease: EASE.out,
-          onComplete: () => ScrollTrigger.refresh(),
-        }
-      );
-    },
-    { scope: sectionRef, dependencies: [selectedCategory, canPin], revertOnUpdate: false }
-  );
-
   const handleCategoryChange = (cat: ServiceCategory) => {
     if (cat === selectedCategory) return;
+
+    /* If the user is partway through the pinned carousel, anchor back to
+       the start of the pin before the shorter track shrinks pinSpacing. */
+    const st = horizontalRef.current?.scrollTrigger;
+    if (st && isPinnedRef.current && window.scrollY > st.start) {
+      const lenis = getLenis();
+      if (lenis) lenis.scrollTo(st.start, { immediate: true });
+      else window.scrollTo({ top: st.start });
+    }
+
     lastIdxRef.current = 0;
     setActiveIdx(0);
     setProgress.current?.(0.02);
@@ -855,6 +820,12 @@ export default function ExpertServices() {
 
   const handleViewMode = (mode: 'carousel' | 'grid') => {
     if (mode === viewMode) return;
+    const st = horizontalRef.current?.scrollTrigger;
+    if (st && isPinnedRef.current && window.scrollY > st.start) {
+      const lenis = getLenis();
+      if (lenis) lenis.scrollTo(st.start, { immediate: true });
+      else window.scrollTo({ top: st.start });
+    }
     setViewMode(mode);
     lastIdxRef.current = 0;
     setActiveIdx(0);
@@ -1055,6 +1026,18 @@ export default function ExpertServices() {
                     }}
                     aria-label={`Open preview modal for ${item.title}`}
                   >
+                    {/* Always-visible poster behind the video so thumbnails
+                        render cleanly while reels buffer or if a remote video
+                        fails to load. */}
+                    {/* eslint-disable-next-line @next/next/no-img-element */}
+                    <img
+                      src={item.image}
+                      alt=""
+                      aria-hidden="true"
+                      className="expert-card-poster"
+                      loading="lazy"
+                    />
+
                     {/* src is attached by the IntersectionObserver above —
                         seventeen simultaneous downloads is what made this
                         section stutter. */}
@@ -1067,6 +1050,9 @@ export default function ExpertServices() {
                       poster={item.image}
                       preload="none"
                       aria-label={item.title}
+                      onError={(e) => {
+                        e.currentTarget.style.opacity = '0';
+                      }}
                     />
 
                     <div className="expert-scanline-overlay" aria-hidden="true" />

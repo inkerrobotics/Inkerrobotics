@@ -151,7 +151,7 @@ export default function PostScrollTypography() {
         <div className="hm-status sleek-text-item">
           <span>
             <i className="hm-dot" />
-            Kerala, India
+            Thrissur, Kerala — 680001
           </span>
           <i className="sep" />
           <span className="lime">Since 2018</span>
