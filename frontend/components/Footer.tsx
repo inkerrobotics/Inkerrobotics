@@ -45,8 +45,15 @@ export default function Footer() {
 
       <div className="sv-footer-mid">
         <div className="sv-footer-address">
-          <span>Based in</span>
-          <p>Kerala, India — building for the world.</p>
+          <span>Office</span>
+          <p style={{ color: '#fff', fontWeight: 600 }}>Inker Robotic Solutions Pvt Ltd</p>
+          <p style={{ color: 'rgba(255,255,255,0.65)', marginTop: '4px' }}>
+            29/164/73, 4th Floor, Suharsha Towers
+            <br />
+            Shornur Road, Thrissur
+            <br />
+            Kerala — 680001
+          </p>
         </div>
 
         <p className="sv-footer-slogan">
