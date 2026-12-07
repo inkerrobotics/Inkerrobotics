@@ -20,11 +20,13 @@ function describeConfig() {
       dbInfo = 'set, but not a valid URL (check for quotes or spaces)';
     }
   }
-  const key = process.env.RESEND_API_KEY;
-  const keyInfo = key ? `${key.slice(0, 6)}… (${key.length} chars)` : 'NOT SET';
+  const smtpHost = process.env.SMTP_HOST || 'smtp.office365.com';
+  const smtpPort = process.env.SMTP_PORT || '587';
+  const smtpUser = process.env.SMTP_USER || 'info@inkerrobotics.com';
+  const smtpPass = process.env.SMTP_PASS ? `SET (${process.env.SMTP_PASS.length} chars)` : 'NOT SET';
   console.log(`[config] DATABASE_URL → ${dbInfo}`);
-  console.log(`[config] RESEND_API_KEY → ${keyInfo}`);
-  console.log(`[config] NOTIFY_EMAIL → ${process.env.NOTIFY_EMAIL ?? 'NOT SET'}`);
+  console.log(`[config] SMTP → ${smtpHost}:${smtpPort} user=${smtpUser} pass=${smtpPass}`);
+  console.log(`[config] NOTIFY_EMAIL → ${process.env.NOTIFY_EMAIL ?? 'info@inkerrobotics.com'}`);
 }
 describeConfig();
 

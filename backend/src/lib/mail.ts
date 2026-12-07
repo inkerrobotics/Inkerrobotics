@@ -1,17 +1,40 @@
-import { Resend } from 'resend';
+import nodemailer from 'nodemailer';
 
-const TO = process.env.NOTIFY_EMAIL ?? 'info@inkerrobotics.com';
-// Sender. Override with MAIL_FROM in Render once a different address is
-// verified in Resend. Until inkerrobotics.com is verified, Resend refuses
-// this sender, so sendInquiryNotification falls back to Resend's own test
-// sender (which only delivers to the Resend account owner's address).
-const FROM = process.env.MAIL_FROM ?? 'Inker Website <noreply@inkerrobotics.com>';
-const FALLBACK_FROM = 'Inker Website <onboarding@resend.dev>';
+function getMailConfig() {
+  const host = process.env.SMTP_HOST || 'smtp.office365.com';
+  const port = Number(process.env.SMTP_PORT) || 587;
+  const secure = process.env.SMTP_SECURE === 'true';
+  const user = process.env.SMTP_USER || 'info@inkerrobotics.com';
+  const pass = process.env.SMTP_PASS || '';
+  const to = process.env.NOTIFY_EMAIL || 'info@inkerrobotics.com';
+  // Microsoft 365 requires the From address to match the authenticated mailbox
+  // (or an alias/Send-As address granted to that account).
+  const from = process.env.MAIL_FROM || `Inker Robotics Website <${user}>`;
+  return { host, port, secure, user, pass, to, from };
+}
 
-function getResend(): Resend {
-  const key = process.env.RESEND_API_KEY;
-  if (!key) throw new Error('RESEND_API_KEY is not set');
-  return new Resend(key);
+function createTransporter() {
+  const cfg = getMailConfig();
+  if (!cfg.pass) {
+    throw new Error('SMTP_PASS is not set');
+  }
+  const transporter = nodemailer.createTransport({
+    host: cfg.host,
+    port: cfg.port,
+    secure: cfg.secure,
+    requireTLS: !cfg.secure,
+    auth: {
+      user: cfg.user,
+      pass: cfg.pass,
+    },
+    tls: {
+      minVersion: 'TLSv1.2',
+    },
+    connectionTimeout: 15_000,
+    greetingTimeout: 15_000,
+    socketTimeout: 20_000,
+  });
+  return { transporter, cfg };
 }
 
 interface InquiryPayload {
@@ -52,6 +75,7 @@ export async function sendInquiryNotification(raw: InquiryPayload) {
     message: esc(raw.message),
   };
   const type = TYPE_LABELS[data.inquiryType] ?? esc(data.inquiryType);
+  const plainType = TYPE_LABELS[raw.inquiryType] ?? raw.inquiryType;
 
   const html = `
     <div style="font-family:Inter,sans-serif;max-width:600px;margin:0 auto;background:#fff;border:1px solid #E4DED1;border-radius:8px;overflow:hidden;">
@@ -73,7 +97,7 @@ export async function sendInquiryNotification(raw: InquiryPayload) {
           <p style="margin:0;color:#0B1730;font-size:15px;line-height:1.6;">${data.message.replace(/\n/g, '<br/>')}</p>
         </div>
         <div style="margin-top:28px;">
-          <a href="${process.env.FRONTEND_URL ?? 'http://localhost:3001'}/admin/inquiries" style="display:inline-block;background:#F37021;color:#fff;text-decoration:none;padding:12px 24px;border-radius:4px;font-size:14px;font-weight:600;">View in Admin Panel →</a>
+          <a href="${process.env.FRONTEND_URL ?? 'https://inkerrobotics.com'}/admin/inquiries" style="display:inline-block;background:#F37021;color:#fff;text-decoration:none;padding:12px 24px;border-radius:4px;font-size:14px;font-weight:600;">View in Admin Panel →</a>
         </div>
       </div>
       <div style="padding:16px 32px;border-top:1px solid #E4DED1;font-size:12px;color:#56627A;">
@@ -82,54 +106,69 @@ export async function sendInquiryNotification(raw: InquiryPayload) {
     </div>
   `;
 
-  // Resend does not throw on failure — it returns { error }. Surface it so
-  // the caller knows the email did not go out.
-  const message = {
-    to: TO,
-    replyTo: raw.email,
-    subject: `New Inquiry: ${type} — ${raw.name}`,
-    html,
-  };
-  const resend = getResend();
-  let { error } = await resend.emails.send({ from: FROM, ...message });
+  const textLines = [
+    'New Website Inquiry — Inker Robotics',
+    '',
+    `Name: ${raw.name}`,
+    raw.organization ? `Organization: ${raw.organization}` : null,
+    `Phone: ${raw.phone}`,
+    `Email: ${raw.email}`,
+    raw.location ? `Location: ${raw.location}` : null,
+    `Inquiry Type: ${plainType}`,
+    '',
+    'Message:',
+    raw.message,
+  ].filter((line): line is string => line !== null);
 
-  // Sender domain not verified yet → retry from Resend's test sender.
-  if (error && /domain|verif|not allowed|own email/i.test(error.message ?? '')) {
-    console.warn(`[mail] ${FROM} refused (${error.message}). Retrying from ${FALLBACK_FROM}.`);
-    ({ error } = await resend.emails.send({ from: FALLBACK_FROM, ...message }));
-  }
-  if (error) throw new Error(`Resend: ${error.name ?? 'error'} — ${error.message}`);
+  const { transporter, cfg } = createTransporter();
+  await transporter.sendMail({
+    from: cfg.from,
+    to: cfg.to,
+    replyTo: raw.email,
+    subject: `New Inquiry: ${plainType} — ${raw.name}`,
+    text: textLines.join('\n'),
+    html,
+  });
 }
 
 /*
- * TEMPORARY diagnostic for "emails don't arrive". Reports which Resend
- * account the key belongs to (its domains), and tries one test send from the
- * real sender, returning Resend's own answer. Never returns the key itself.
- * Remove once mail is confirmed working.
+ * TEMPORARY diagnostic for "emails don't arrive". Verifies the Office 365 SMTP
+ * handshake and sends one test email, returning Nodemailer's response. Never
+ * exposes SMTP_PASS. Remove once mail is confirmed working.
  */
 export async function mailDiagnostics() {
-  const key = process.env.RESEND_API_KEY;
+  const cfg = getMailConfig();
   const report: Record<string, unknown> = {
-    resendKey: key ? `${key.slice(0, 6)}… (${key.length} chars)` : 'NOT SET',
-    to: TO,
-    from: FROM,
+    host: cfg.host,
+    port: cfg.port,
+    secure: cfg.secure,
+    smtpUser: cfg.user,
+    smtpPass: cfg.pass ? `SET (${cfg.pass.length} chars)` : 'NOT SET',
+    to: cfg.to,
+    from: cfg.from,
   };
-  if (!key) return report;
-  const resend = getResend();
+  if (!cfg.pass) return report;
+
+  const { transporter } = createTransporter();
   try {
-    const domains = await resend.domains.list();
-    report.domainsOnThisResendAccount = domains.error
-      ? { error: domains.error }
-      : ((domains.data as any)?.data ?? domains.data ?? []).map((d: any) => ({ name: d.name, status: d.status, region: d.region }));
+    await transporter.verify();
+    report.verify = { ok: true };
   } catch (e) {
-    report.domainsOnThisResendAccount = { error: String(e) };
+    report.verify = { ok: false, error: e instanceof Error ? e.message : String(e) };
+    return report;
   }
-  const send = await resend.emails.send({
-    from: FROM,
-    to: TO,
-    subject: 'Inker website — mail test',
-    html: '<p>This is a test email from the Inker Robotics website mail check.</p>',
-  });
-  report.testSend = send.error ? { ok: false, error: send.error } : { ok: true, id: (send.data as any)?.id };
+
+  try {
+    const info = await transporter.sendMail({
+      from: cfg.from,
+      to: cfg.to,
+      subject: 'Inker website — Office 365 SMTP mail test',
+      text: 'This is a test email from the Inker Robotics website mail check (Office 365 SMTP via Nodemailer).',
+      html: '<p>This is a test email from the Inker Robotics website mail check (Office 365 SMTP via Nodemailer).</p>',
+    });
+    report.testSend = { ok: true, messageId: info.messageId, accepted: info.accepted, rejected: info.rejected };
+  } catch (e) {
+    report.testSend = { ok: false, error: e instanceof Error ? e.message : String(e) };
+  }
   return report;
 }
