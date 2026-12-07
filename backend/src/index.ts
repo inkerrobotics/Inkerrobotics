@@ -24,8 +24,12 @@ function describeConfig() {
   const smtpPort = process.env.SMTP_PORT || '587';
   const smtpUser = process.env.SMTP_USER || 'info@inkerrobotics.com';
   const smtpPass = process.env.SMTP_PASS ? `SET (${process.env.SMTP_PASS.length} chars)` : 'NOT SET';
+  const resendKey = process.env.RESEND_API_KEY
+    ? `${process.env.RESEND_API_KEY.slice(0, 6)}… (${process.env.RESEND_API_KEY.length} chars)`
+    : 'NOT SET';
+  const mailProvider = process.env.SMTP_PASS ? 'smtp' : process.env.RESEND_API_KEY ? 'resend' : 'NONE';
   console.log(`[config] DATABASE_URL → ${dbInfo}`);
-  console.log(`[config] SMTP → ${smtpHost}:${smtpPort} user=${smtpUser} pass=${smtpPass}`);
+  console.log(`[config] MAIL_PROVIDER → ${mailProvider} (RESEND_API_KEY=${resendKey}, SMTP=${smtpHost}:${smtpPort} user=${smtpUser} pass=${smtpPass})`);
   console.log(`[config] NOTIFY_EMAIL → ${process.env.NOTIFY_EMAIL ?? 'info@inkerrobotics.com'}`);
 }
 describeConfig();
