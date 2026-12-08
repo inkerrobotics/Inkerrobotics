@@ -16,12 +16,29 @@ export function login(req: Request, res: Response) {
   return res.json({ success: true, token, expiresAt });
 }
 
+// Contact page sends Title-Case ("Robotics", "AI Solutions", "Other"),
+// Industrial Visit sends "industrial-visit", Chatbot sends descriptive strings,
+// and older rows use lowercase slugs ("robotics", "ai", "general").
+// Group them so selecting a category in the admin filter catches all variants.
+const CATEGORY_ALIASES: Record<string, string[]> = {
+  robotics: ['robotics', 'Robotics', 'Robotics Solutions', 'Inker Alton / Humanoids', 'raas', 'Robot Rental (RaaS)'],
+  ai: ['ai', 'AI Solutions', 'AI Solution', 'AI Solutions / Lucky Draw'],
+  roboparks: ['roboparks', 'RoboParks', 'RoboParks Partnership'],
+  edutech: ['edutech', 'EduTech', 'EduTech / Campus Labs'],
+  'industrial-visit': ['industrial-visit', 'Industrial Visit'],
+  careers: ['careers', 'Careers', 'Careers / Internship'],
+  other: ['other', 'Other', 'general', 'General', 'expo'],
+};
+
 export async function listInquiries(req: Request, res: Response) {
   const { status, type, page = '1', limit = '20' } = req.query as Record<string, string>;
 
-  const where: Record<string, string> = {};
+  const where: Record<string, unknown> = {};
   if (status) where.status = status;
-  if (type) where.inquiryType = type;
+  if (type) {
+    const aliases = CATEGORY_ALIASES[type.toLowerCase()];
+    where.inquiryType = aliases ? { in: aliases } : type;
+  }
 
   try {
     const [total, data] = await prisma.$transaction([

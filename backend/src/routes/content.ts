@@ -7,6 +7,7 @@ import { listPress, createPress, updatePress, deletePress } from '../controllers
 import { listPrograms, createProgram, updateProgram, deleteProgram } from '../controllers/programsController';
 import { getSettings, updateSettings, getPageSections, updatePageSection } from '../controllers/settingsController';
 import { listBrands, createBrand, updateBrand, deleteBrand } from '../controllers/brandsController';
+import { getCareersAdmin, updateCareersAdmin } from '../controllers/careersController';
 
 const router = Router();
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 10 * 1024 * 1024 } });
@@ -49,5 +50,9 @@ router.get('/brands', listBrands);
 router.post('/brands', createBrand);
 router.patch('/brands/:id', updateBrand);
 router.delete('/brands/:id', deleteBrand);
+
+// Careers page
+router.get('/careers', getCareersAdmin);
+router.put('/careers', updateCareersAdmin);
 
 export default router;

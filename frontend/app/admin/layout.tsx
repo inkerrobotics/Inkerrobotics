@@ -10,6 +10,7 @@ const NAV = [
   { href: '/admin/leaders',  label: 'Team & Leaders',icon: '👥' },
   { href: '/admin/press',    label: 'Press & Media', icon: '📰' },
   { href: '/admin/programs', label: 'Edu Programs',  icon: '🎓' },
+  { href: '/admin/careers',  label: 'Careers',       icon: '💼' },
   { href: '/admin/brands',   label: 'Client Brands', icon: '🏢' },
   { href: '/admin/settings', label: 'Site Settings', icon: '⚙' },
 ];
